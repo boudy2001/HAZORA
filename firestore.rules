@@ -1,0 +1,365 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOrgMember(orgId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/organizations/$(orgId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/organizations/$(orgId)).data.memberUids;
+    }
+
+    function isOrgAdmin(orgId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/organizations/$(orgId)) &&
+        (
+          get(/databases/$(database)/documents/organizations/$(orgId)).data.ownerUid == request.auth.uid ||
+          get(/databases/$(database)/documents/organizations/$(orgId)).data.memberRoles[request.auth.uid] == 'ADMIN'
+        );
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        (!('activeOrgId' in data) || (data.activeOrgId is string && data.activeOrgId.size() <= 128)) &&
+        (!('preferredLanguage' in data) || (data.preferredLanguage in ['en', 'ar'])) &&
+        (!('darkModeEnabled' in data) || data.darkModeEnabled is bool) &&
+        (!('demoModeEnabled' in data) || data.demoModeEnabled is bool) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrganization(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.industryProfile in ['EDUCATIONAL', 'INDUSTRIAL', 'COMMERCIAL', 'HEALTHCARE'] &&
+        data.planTier in ['STARTER', 'PRO', 'ENTERPRISE'] &&
+        data.seatLimit is int && data.seatLimit >= 1 && data.seatLimit <= 10000 &&
+        data.siteLimit is int && data.siteLimit >= 1 && data.siteLimit <= 1000 &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+        data.memberUids[0] is string &&
+        data.memberRoles is map && data.memberRoles.size() >= 1 && data.memberRoles.size() <= 50 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSite(data, orgId) {
+      return data.orgId == orgId &&
+        data.ownerUid is string && data.ownerUid.size() <= 128 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.address is string && data.address.size() <= 240 &&
+        data.floors is list && data.floors.size() >= 1 && data.floors.size() <= 20 &&
+        data.floors[0] is string &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+        data.memberUids[0] is string &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAsset(data, orgId) {
+      return data.orgId == orgId &&
+        data.siteId is string && isValidId(data.siteId) &&
+        data.floorId is string && data.floorId.size() >= 1 && data.floorId.size() <= 40 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 140 &&
+        data.subtype is string && data.subtype.size() >= 1 && data.subtype.size() <= 60 &&
+        data.locationDescription is string && data.locationDescription.size() <= 240 &&
+        data.tagPayload is string && data.tagPayload.size() >= 5 && data.tagPayload.size() <= 300 &&
+        data.status in ['PASS', 'WARN', 'FAIL', 'ACTIVE'] &&
+        data.lastInspectionDate is string && data.lastInspectionDate.size() <= 32 &&
+        data.expiryDate is string && data.expiryDate.size() <= 32 &&
+        data.hydrostaticDueDate is string && data.hydrostaticDueDate.size() <= 32 &&
+        data.daysUntilExpiry is int && data.daysUntilExpiry >= -3650 && data.daysUntilExpiry <= 3650 &&
+        data.pressurePsi is int && data.pressurePsi >= 0 && data.pressurePsi <= 5000 &&
+        (!('allowedFireClasses' in data) || (data.allowedFireClasses is list && data.allowedFireClasses.size() <= 10 && (data.allowedFireClasses.size() == 0 || data.allowedFireClasses[0] is string))) &&
+        (!('fatalHazards' in data) || (data.fatalHazards is list && data.fatalHazards.size() <= 10 && (data.fatalHazards.size() == 0 || data.fatalHazards[0] is string))) &&
+        (!('passSteps' in data) || (data.passSteps is list && data.passSteps.size() <= 10 && (data.passSteps.size() == 0 || data.passSteps[0] is string))) &&
+        (!('operationalInstructions' in data) || (data.operationalInstructions is string && data.operationalInstructions.size() <= 600)) &&
+        (!('lastPhotoLocalPath' in data) || (data.lastPhotoLocalPath is string && data.lastPhotoLocalPath.size() <= 500)) &&
+        (!('lastPhotoSha256' in data) || (data.lastPhotoSha256 is string && data.lastPhotoSha256.size() <= 128)) &&
+        (!('lastInspectorName' in data) || (data.lastInspectorName is string && data.lastInspectorName.size() <= 120)) &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+        data.memberUids[0] is string &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInspection(data, orgId) {
+      return data.orgId == orgId &&
+        data.siteId is string && isValidId(data.siteId) &&
+        data.assetId is string && isValidId(data.assetId) &&
+        data.inspectorUid is string && data.inspectorUid.size() <= 128 &&
+        data.inspectorName is string && data.inspectorName.size() >= 1 && data.inspectorName.size() <= 120 &&
+        data.status in ['PASS', 'WARN', 'FAIL'] &&
+        data.checklistSummary is string && data.checklistSummary.size() <= 500 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        (!('photoLocalPath' in data) || (data.photoLocalPath is string && data.photoLocalPath.size() <= 500)) &&
+        (!('photoSha256' in data) || (data.photoSha256 is string && data.photoSha256.size() <= 128)) &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+        data.memberUids[0] is string &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidOccupant(data, orgId) {
+      return data.orgId == orgId &&
+        data.siteId is string && isValidId(data.siteId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.role is string && data.role.size() >= 1 && data.role.size() <= 60 &&
+        data.assignedZone is string && data.assignedZone.size() <= 120 &&
+        data.peepMobility is bool &&
+        (!('peepDetails' in data) || (data.peepDetails is string && data.peepDetails.size() <= 300)) &&
+        data.safeFlag is bool &&
+        data.visitorFlag is bool &&
+        (!('checkInTime' in data) || (data.checkInTime is string && data.checkInTime.size() <= 40)) &&
+        (!('verifiedMethod' in data) || (data.verifiedMethod is string && data.verifiedMethod.size() <= 80)) &&
+        (!('hostName' in data) || (data.hostName is string && data.hostName.size() <= 120)) &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+        data.memberUids[0] is string &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNearMiss(data, orgId) {
+      return data.orgId == orgId &&
+        data.siteId is string && isValidId(data.siteId) &&
+        data.reporterUid is string && data.reporterUid.size() <= 128 &&
+        data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 120 &&
+        data.locationZone is string && data.locationZone.size() <= 120 &&
+        data.category is string && data.category.size() <= 80 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 1000 &&
+        data.riskLevel in ['LOW', 'MEDIUM', 'HIGH'] &&
+        data.syncedFlag is bool &&
+        (!('photoLocalPath' in data) || (data.photoLocalPath is string && data.photoLocalPath.size() <= 500)) &&
+        (!('photoSha256' in data) || (data.photoSha256 is string && data.photoSha256.size() <= 128)) &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+        data.memberUids[0] is string &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidDistressAlert(data, orgId) {
+      return data.orgId == orgId &&
+        data.siteId is string && isValidId(data.siteId) &&
+        data.senderUid is string && data.senderUid.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+        data.floorLocation is string && data.floorLocation.size() <= 160 &&
+        data.status in ['ACTIVE', 'RESOLVED'] &&
+        data.triageNote is string && data.triageNote.size() <= 500 &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+        data.memberUids[0] is string &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 1. User Profiles (PII Isolated to Owner) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'activeOrgId', 'preferredLanguage', 'darkModeEnabled', 'demoModeEnabled', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'activeOrgId', 'preferredLanguage', 'darkModeEnabled', 'demoModeEnabled', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- 2. Multi-Tenant Organizations ---
+    match /organizations/{orgId} {
+      allow get: if isSignedIn() && isValidId(orgId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+        isValidId(orgId) &&
+        incoming().ownerUid == request.auth.uid &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().memberRoles[request.auth.uid] == 'ADMIN' &&
+        incoming().keys().hasAll(['ownerUid', 'name', 'industryProfile', 'planTier', 'seatLimit', 'siteLimit', 'memberUids', 'memberRoles', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerUid', 'name', 'industryProfile', 'planTier', 'seatLimit', 'siteLimit', 'memberUids', 'memberRoles', 'createdAt', 'updatedAt']) &&
+        isValidOrganization(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(orgId) &&
+        isValidOrganization(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        (existing().ownerUid == request.auth.uid || existing().memberRoles[request.auth.uid] == 'ADMIN') &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'industryProfile', 'planTier', 'seatLimit', 'siteLimit', 'memberUids', 'memberRoles', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(orgId) && existing().ownerUid == request.auth.uid;
+
+      // --- 2a. Sites / Buildings ---
+      match /sites/{siteId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(siteId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(orgId) && isValidId(siteId) &&
+          isValidSite(incoming(), orgId) &&
+          incoming().keys().hasAll(['orgId', 'ownerUid', 'name', 'address', 'floors', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['orgId', 'ownerUid', 'name', 'address', 'floors', 'memberUids', 'createdAt', 'updatedAt']) &&
+          request.auth.uid in incoming().memberUids &&
+          isOrgMember(orgId);
+
+        allow update: if isSignedIn() &&
+          isValidId(orgId) && isValidId(siteId) &&
+          isValidSite(incoming(), orgId) &&
+          incoming().orgId == existing().orgId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          request.auth.uid in existing().memberUids &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'address', 'floors', 'memberUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(siteId) && isOrgAdmin(orgId);
+      }
+
+      // --- 2b. Safety Assets ---
+      match /assets/{assetId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(assetId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(orgId) && isValidId(assetId) &&
+          isValidAsset(incoming(), orgId) &&
+          incoming().keys().hasAll(['orgId', 'siteId', 'floorId', 'name', 'subtype', 'locationDescription', 'tagPayload', 'status', 'lastInspectionDate', 'expiryDate', 'hydrostaticDueDate', 'daysUntilExpiry', 'pressurePsi', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['orgId', 'siteId', 'floorId', 'name', 'subtype', 'locationDescription', 'tagPayload', 'status', 'lastInspectionDate', 'expiryDate', 'hydrostaticDueDate', 'daysUntilExpiry', 'pressurePsi', 'allowedFireClasses', 'fatalHazards', 'passSteps', 'operationalInstructions', 'lastPhotoLocalPath', 'lastPhotoSha256', 'lastInspectorName', 'memberUids', 'createdAt', 'updatedAt']) &&
+          request.auth.uid in incoming().memberUids &&
+          isOrgMember(orgId);
+
+        allow update: if isSignedIn() &&
+          isValidId(orgId) && isValidId(assetId) &&
+          isValidAsset(incoming(), orgId) &&
+          incoming().orgId == existing().orgId &&
+          incoming().createdAt == existing().createdAt &&
+          request.auth.uid in existing().memberUids &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['siteId', 'floorId', 'name', 'subtype', 'locationDescription', 'tagPayload', 'status', 'lastInspectionDate', 'expiryDate', 'hydrostaticDueDate', 'daysUntilExpiry', 'pressurePsi', 'allowedFireClasses', 'fatalHazards', 'passSteps', 'operationalInstructions', 'lastPhotoLocalPath', 'lastPhotoSha256', 'lastInspectorName', 'memberUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(assetId) && isOrgAdmin(orgId);
+      }
+
+      // --- 2c. Immutable Inspections ---
+      match /inspections/{inspectionId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(inspectionId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(orgId) && isValidId(inspectionId) &&
+          isValidInspection(incoming(), orgId) &&
+          incoming().inspectorUid == request.auth.uid &&
+          incoming().keys().hasAll(['orgId', 'siteId', 'assetId', 'inspectorUid', 'inspectorName', 'status', 'checklistSummary', 'memberUids', 'createdAt']) &&
+          incoming().keys().hasOnly(['orgId', 'siteId', 'assetId', 'inspectorUid', 'inspectorName', 'status', 'checklistSummary', 'notes', 'photoLocalPath', 'photoSha256', 'memberUids', 'createdAt']) &&
+          request.auth.uid in incoming().memberUids &&
+          isOrgMember(orgId);
+
+        allow update: if false; // Audit records are immutable
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(inspectionId) && isOrgAdmin(orgId);
+      }
+
+      // --- 2d. Occupants & Visitors ---
+      match /occupants/{occupantId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(occupantId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(orgId) && isValidId(occupantId) &&
+          isValidOccupant(incoming(), orgId) &&
+          incoming().keys().hasAll(['orgId', 'siteId', 'name', 'role', 'assignedZone', 'peepMobility', 'safeFlag', 'visitorFlag', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['orgId', 'siteId', 'name', 'role', 'assignedZone', 'peepMobility', 'peepDetails', 'safeFlag', 'visitorFlag', 'checkInTime', 'verifiedMethod', 'hostName', 'memberUids', 'createdAt', 'updatedAt']) &&
+          request.auth.uid in incoming().memberUids &&
+          isOrgMember(orgId);
+
+        allow update: if isSignedIn() &&
+          isValidId(orgId) && isValidId(occupantId) &&
+          isValidOccupant(incoming(), orgId) &&
+          incoming().orgId == existing().orgId &&
+          incoming().createdAt == existing().createdAt &&
+          request.auth.uid in existing().memberUids &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'assignedZone', 'peepMobility', 'peepDetails', 'safeFlag', 'visitorFlag', 'checkInTime', 'verifiedMethod', 'hostName', 'memberUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(occupantId) && isOrgAdmin(orgId);
+      }
+
+      // --- 2e. Near-Miss Reports ---
+      match /nearMisses/{reportId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(reportId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(orgId) && isValidId(reportId) &&
+          isValidNearMiss(incoming(), orgId) &&
+          incoming().reporterUid == request.auth.uid &&
+          incoming().keys().hasAll(['orgId', 'siteId', 'reporterUid', 'reporterName', 'locationZone', 'category', 'description', 'riskLevel', 'syncedFlag', 'memberUids', 'createdAt']) &&
+          incoming().keys().hasOnly(['orgId', 'siteId', 'reporterUid', 'reporterName', 'locationZone', 'category', 'description', 'riskLevel', 'syncedFlag', 'photoLocalPath', 'photoSha256', 'memberUids', 'createdAt']) &&
+          request.auth.uid in incoming().memberUids &&
+          isOrgMember(orgId);
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(reportId) && isOrgAdmin(orgId);
+      }
+
+      // --- 2f. Distress SOS Alerts ---
+      match /distressAlerts/{alertId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(alertId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(orgId) && isValidId(alertId) &&
+          isValidDistressAlert(incoming(), orgId) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().keys().hasAll(['orgId', 'siteId', 'senderUid', 'senderName', 'floorLocation', 'status', 'triageNote', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['orgId', 'siteId', 'senderUid', 'senderName', 'floorLocation', 'status', 'triageNote', 'memberUids', 'createdAt', 'updatedAt']) &&
+          request.auth.uid in incoming().memberUids &&
+          isOrgMember(orgId);
+
+        allow update: if isSignedIn() &&
+          isValidId(orgId) && isValidId(alertId) &&
+          isValidDistressAlert(incoming(), orgId) &&
+          incoming().orgId == existing().orgId &&
+          incoming().senderUid == existing().senderUid &&
+          incoming().createdAt == existing().createdAt &&
+          existing().status != 'RESOLVED' &&
+          request.auth.uid in existing().memberUids &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'triageNote', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(orgId) && isValidId(alertId) && isOrgAdmin(orgId);
+      }
+    }
+  }
+}

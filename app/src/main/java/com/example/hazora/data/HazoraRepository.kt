@@ -172,6 +172,25 @@ class HazoraRepository {
         _lastSyncTimestamp.value = "Synced via Offline Mesh Relay at ${SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())}"
     }
 
+    // 7. Asset CRUD & Cloud Hydration
+    fun addAsset(asset: SafetyAsset) {
+        _assets.update { list -> listOf(asset) + list.filterNot { it.id == asset.id } }
+        _pendingSyncCount.update { it + 1 }
+    }
+
+    fun removeAsset(assetId: String) {
+        _assets.update { list -> list.filterNot { it.id == assetId } }
+        _pendingSyncCount.update { it + 1 }
+    }
+
+    fun replaceAssets(cloudAssets: List<SafetyAsset>) {
+        if (cloudAssets.isNotEmpty()) {
+            _assets.value = cloudAssets
+            _pendingSyncCount.value = 0
+            _lastSyncTimestamp.value = "Cloud Synced at ${SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())}"
+        }
+    }
+
     companion object {
         private fun initialAssets(): List<SafetyAsset> = listOf(
             SafetyAsset(

@@ -1,0 +1,203 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account and SaaS workspace preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "activeOrgId": { "type": "string" },
+        "preferredLanguage": { "type": "string", "enum": ["en", "ar"] },
+        "darkModeEnabled": { "type": "boolean" },
+        "demoModeEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "B2B SaaS tenant organization with role-based access and plan limits",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "name": { "type": "string" },
+        "industryProfile": { "type": "string", "enum": ["EDUCATIONAL", "INDUSTRIAL", "COMMERCIAL", "HEALTHCARE"] },
+        "planTier": { "type": "string", "enum": ["STARTER", "PRO", "ENTERPRISE"] },
+        "seatLimit": { "type": "integer" },
+        "siteLimit": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "memberRoles": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "name", "industryProfile", "planTier", "seatLimit", "siteLimit", "memberUids", "memberRoles", "createdAt", "updatedAt"]
+    },
+    "Site": {
+      "title": "Site",
+      "description": "Physical building, plant, or campus belonging to an organization",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "floors": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "ownerUid", "name", "address", "floors", "memberUids", "createdAt", "updatedAt"]
+    },
+    "SafetyAssetRecord": {
+      "title": "SafetyAssetRecord",
+      "description": "Fire/HSE equipment unit tracked via anti-metal NFC and QR",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "siteId": { "type": "string" },
+        "floorId": { "type": "string" },
+        "name": { "type": "string" },
+        "subtype": { "type": "string" },
+        "locationDescription": { "type": "string" },
+        "tagPayload": { "type": "string" },
+        "status": { "type": "string", "enum": ["PASS", "WARN", "FAIL", "ACTIVE"] },
+        "lastInspectionDate": { "type": "string" },
+        "expiryDate": { "type": "string" },
+        "hydrostaticDueDate": { "type": "string" },
+        "daysUntilExpiry": { "type": "integer" },
+        "pressurePsi": { "type": "integer" },
+        "allowedFireClasses": { "type": "array" },
+        "fatalHazards": { "type": "array" },
+        "passSteps": { "type": "array" },
+        "operationalInstructions": { "type": "string" },
+        "lastPhotoLocalPath": { "type": "string" },
+        "lastPhotoSha256": { "type": "string" },
+        "lastInspectorName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "siteId", "floorId", "name", "subtype", "locationDescription", "tagPayload", "status", "lastInspectionDate", "expiryDate", "hydrostaticDueDate", "daysUntilExpiry", "pressurePsi", "memberUids", "createdAt", "updatedAt"]
+    },
+    "InspectionRecord": {
+      "title": "InspectionRecord",
+      "description": "Immutable inspection audit log with optional local photo evidence hash",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "siteId": { "type": "string" },
+        "assetId": { "type": "string" },
+        "inspectorUid": { "type": "string" },
+        "inspectorName": { "type": "string" },
+        "status": { "type": "string", "enum": ["PASS", "WARN", "FAIL"] },
+        "checklistSummary": { "type": "string" },
+        "notes": { "type": "string" },
+        "photoLocalPath": { "type": "string" },
+        "photoSha256": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "siteId", "assetId", "inspectorUid", "inspectorName", "status", "checklistSummary", "memberUids", "createdAt"]
+    },
+    "OccupantRecord": {
+      "title": "OccupantRecord",
+      "description": "Staff, student, or visitor tracked in muster roll-call",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "siteId": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "assignedZone": { "type": "string" },
+        "peepMobility": { "type": "boolean" },
+        "peepDetails": { "type": "string" },
+        "safeFlag": { "type": "boolean" },
+        "visitorFlag": { "type": "boolean" },
+        "checkInTime": { "type": "string" },
+        "verifiedMethod": { "type": "string" },
+        "hostName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "siteId", "name", "role", "assignedZone", "peepMobility", "safeFlag", "visitorFlag", "memberUids", "createdAt", "updatedAt"]
+    },
+    "NearMissRecord": {
+      "title": "NearMissRecord",
+      "description": "Hazard or near-miss incident report logged offline or online",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "siteId": { "type": "string" },
+        "reporterUid": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "locationZone": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "riskLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "syncedFlag": { "type": "boolean" },
+        "photoLocalPath": { "type": "string" },
+        "photoSha256": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "siteId", "reporterUid", "reporterName", "locationZone", "category", "description", "riskLevel", "syncedFlag", "memberUids", "createdAt"]
+    },
+    "DistressAlertRecord": {
+      "title": "DistressAlertRecord",
+      "description": "Emergency SOS trapped distress beacon alert",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "siteId": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "floorLocation": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "RESOLVED"] },
+        "triageNote": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "siteId", "senderUid", "senderName", "floorLocation", "status", "triageNote", "memberUids", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user private profile and app preferences"
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Multi-tenant organization roots"
+    },
+    "/organizations/{orgId}/sites/{siteId}": {
+      "schema": { "$ref": "#/entities/Site" },
+      "description": "Sites/buildings within an organization"
+    },
+    "/organizations/{orgId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/SafetyAssetRecord" },
+      "description": "Equipment assets inside an organization"
+    },
+    "/organizations/{orgId}/inspections/{inspectionId}": {
+      "schema": { "$ref": "#/entities/InspectionRecord" },
+      "description": "Immutable inspection logs inside an organization"
+    },
+    "/organizations/{orgId}/occupants/{occupantId}": {
+      "schema": { "$ref": "#/entities/OccupantRecord" },
+      "description": "Occupants and visitors for muster roll-call"
+    },
+    "/organizations/{orgId}/nearMisses/{reportId}": {
+      "schema": { "$ref": "#/entities/NearMissRecord" },
+      "description": "Near-miss and hazard reports"
+    },
+    "/organizations/{orgId}/distressAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/DistressAlertRecord" },
+      "description": "SOS trapped distress alerts"
+    }
+  }
+}

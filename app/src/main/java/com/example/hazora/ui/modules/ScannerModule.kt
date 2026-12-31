@@ -26,6 +26,7 @@ import com.example.hazora.model.SafetyAsset
 import com.example.hazora.ui.components.QrCodeCanvas
 import com.example.hazora.viewmodel.HazoraViewModel
 import com.example.ui.theme.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun ScannerModule(
@@ -41,124 +42,179 @@ fun ScannerModule(
     var activeInspectAsset by remember { mutableStateOf<SafetyAsset?>(null) }
     var showInspectionChecklist by remember { mutableStateOf(false) }
 
+    val photoContext = androidx.compose.ui.platform.LocalContext.current
+    val photoScope = rememberCoroutineScope()
+    val photoEvidence by viewModel.lastPhotoEvidence.collectAsState()
+    var photoStatusError by remember { mutableStateOf<String?>(null) }
+
+    val galleryPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            photoScope.launch {
+                com.example.hazora.data.EvidencePhotoManager.saveFromUri(photoContext, uri)
+                    .onSuccess {
+                        viewModel.setPhotoEvidence(it)
+                        photoStatusError = null
+                    }
+                    .onFailure { photoStatusError = it.localizedMessage }
+            }
+        }
+    }
+
+    val quickPhotoLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap != null) {
+            photoScope.launch {
+                com.example.hazora.data.EvidencePhotoManager.saveBitmap(photoContext, bitmap)
+                    .onSuccess {
+                        viewModel.setPhotoEvidence(it)
+                        photoStatusError = null
+                    }
+                    .onFailure { photoStatusError = it.localizedMessage }
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(PureWhite)
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Dual Viewfinder Simulation Screen
-        Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = if (isFlashlightOn) Color(0xFF262626) else DeepCharcoal
-            ),
-            border = androidx.compose.foundation.BorderStroke(2.dp, if (isFlashlightOn) BlazeOrange else BorderStrokePeach),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(260.dp)
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
+        // 1. Live CameraX QR Scanner + Foreground NFC Listener
+        Box(modifier = Modifier.fillMaxWidth()) {
+            com.example.hazora.ui.components.CameraQrScannerPreview(
+                torchEnabled = isFlashlightOn,
+                onQrDecoded = { raw ->
+                    viewModel.processPayload(raw)
+                }
+            )
+
+            // Overlay Flashlight & Audio Voice Readout controls
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Viewfinder Reticle Corners
-                Box(
-                    modifier = Modifier
-                        .size(190.dp)
-                        .border(2.dp, if (isNfcScanning) BlazeOrange else CrimsonRed, RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center
+                FilledTonalIconButton(
+                    onClick = { viewModel.toggleFlashlight() },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = if (isFlashlightOn) BlazeOrange else Color.Black.copy(alpha = 0.5f),
+                        contentColor = PureWhite
+                    ),
+                    modifier = Modifier.testTag("flashlight_toggle_button")
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isNfcScanning) Icons.Default.Nfc else Icons.Default.QrCodeScanner,
-                            contentDescription = "Scanner Eye",
-                            tint = if (isNfcScanning) BlazeOrange else PureWhite,
-                            modifier = Modifier.size(52.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (isNfcScanning) "READING ANTI-METAL NFC..." else "ALIGN QR OR TAP NFC TAG",
-                            color = PureWhite,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 1.sp
-                        )
-                        Text(
-                            text = "Dual-ID Zero-Latency Reader",
-                            color = PureWhite.copy(alpha = 0.7f),
-                            fontSize = 10.sp
-                        )
-                    }
+                    Icon(
+                        imageVector = if (isFlashlightOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                        contentDescription = "Flashlight Toggle"
+                    )
                 }
 
-                // Top Controls: Flashlight & Audio Voice Readout (TTS)
+                FilledTonalIconButton(
+                    onClick = {
+                        activeAsset?.let {
+                            viewModel.speak("${it.name}. Allowed fire classes: ${it.allowedFireClasses.joinToString(", ")}. Fatal hazards: ${it.fatalHazards.firstOrNull() ?: ""}")
+                        } ?: viewModel.speak("No safety asset currently selected. Please scan an equipment tag.")
+                    },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.5f),
+                        contentColor = PureWhite
+                    ),
+                    modifier = Modifier.testTag("voice_readout_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VolumeUp,
+                        contentDescription = "Voice Readout"
+                    )
+                }
+            }
+        }
+
+        // 1b. Quick Evidence Photo Capture & Zero-Permission Photo Picker
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                if (photoEvidence != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter)
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Flashlight button
-                    FilledTonalIconButton(
-                        onClick = { viewModel.toggleFlashlight() },
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = if (isFlashlightOn) BlazeOrange else PureWhite.copy(alpha = 0.2f),
-                            contentColor = PureWhite
-                        ),
-                        modifier = Modifier.testTag("flashlight_toggle_button")
+                    OutlinedButton(
+                        onClick = { quickPhotoLauncher.launch(null) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f).testTag("capture_evidence_photo_button")
                     ) {
-                        Icon(
-                            imageVector = if (isFlashlightOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
-                            contentDescription = "Flashlight Toggle"
-                        )
+                        Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(androidx.compose.ui.res.stringResource(com.example.R.string.scanner_attach_photo), fontSize = 11.sp, maxLines = 1)
                     }
 
-                    // TTS Voice speaker button
-                    FilledTonalIconButton(
+                    FilledTonalButton(
                         onClick = {
-                            activeAsset?.let {
-                                viewModel.speak("${it.name}. Allowed fire classes: ${it.allowedFireClasses.joinToString(", ")}. Fatal hazards: ${it.fatalHazards.firstOrNull() ?: ""}")
-                            } ?: viewModel.speak("No safety asset currently selected. Please scan an equipment tag.")
+                            galleryPickerLauncher.launch(
+                                androidx.activity.result.PickVisualMediaRequest(
+                                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
                         },
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = PureWhite.copy(alpha = 0.2f),
-                            contentColor = PureWhite
-                        ),
-                        modifier = Modifier.testTag("voice_readout_button")
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(0.9f).testTag("pick_evidence_photo_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.VolumeUp,
-                            contentDescription = "Voice Readout"
-                        )
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(androidx.compose.ui.res.stringResource(com.example.R.string.scanner_pick_gallery), fontSize = 11.sp, maxLines = 1)
                     }
                 }
 
-                // Bottom Action: Trigger NFC Wave Hardware Tap
-                Button(
-                    onClick = {
-                        viewModel.triggerNfcWave()
-                        // Default to CO2 extinguisher if none selected
-                        viewModel.processPayload("HAZORA|ASSET|EXT_CO2|BLDG_1|FL_2|ID_014|PASS|2026-10-24")
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = BlazeOrange, contentColor = PureWhite),
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 12.dp)
-                        .testTag("simulate_nfc_tap_button")
-                ) {
-                    Icon(imageVector = Icons.Default.Contactless, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Simulate NFC Touch", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (photoEvidence != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = androidx.compose.ui.res.stringResource(com.example.R.string.scanner_photo_saved),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "SHA-256: ${photoEvidence!!.sha256.take(22)}… (${photoEvidence!!.sizeBytes / 1024} KB)",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { viewModel.setPhotoEvidence(null) }) {
+                            Icon(Icons.Default.Close, contentDescription = "Remove photo")
+                        }
+                    }
+                }
+
+                if (photoStatusError != null) {
+                    Text(
+                        text = photoStatusError.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             }
         }

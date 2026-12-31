@@ -16,11 +16,12 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 enum class HazoraTab(val title: String, val iconName: String) {
-    DASHBOARD("Safety Score", "Dashboard"),
-    SCANNER("Dual Scanner", "QrCodeScanner"),
+    DASHBOARD("Overview", "Dashboard"),
+    ASSETS("Assets", "Inventory2"),
+    SCANNER("Scan", "QrCodeScanner"),
     PROVISIONING("Tag Studio", "Nfc"),
-    ESCAPE_MAP("Escape Map", "Navigation"),
-    MUSTER("Muster Console", "Group"),
+    ESCAPE_MAP("Map", "Navigation"),
+    MUSTER("Muster", "Group"),
     VISITOR_GATE("Visitor Gate", "Badge")
 }
 
@@ -194,19 +195,31 @@ class HazoraViewModel @JvmOverloads constructor(
     private val _lastNotificationBanner = MutableStateFlow<String?>(null)
     val lastNotificationBanner: StateFlow<String?> = _lastNotificationBanner.asStateFlow()
 
-    // TTS Engine
+    // TTS Engine (initialized lazily after first frame to avoid blocking cold startup)
     private var tts: TextToSpeech? = null
     private var isTtsReady = false
+    private var isTtsInitializing = false
 
     init {
+        viewModelScope.launch {
+            delay(800L)
+            ensureTtsInitialized()
+        }
+    }
+
+    private fun ensureTtsInitialized() {
+        if (tts != null || isTtsInitializing) return
+        isTtsInitializing = true
         try {
-            tts = TextToSpeech(application, this)
+            tts = TextToSpeech(getApplication(), this)
         } catch (e: Exception) {
             isTtsReady = false
+            isTtsInitializing = false
         }
     }
 
     override fun onInit(status: Int) {
+        isTtsInitializing = false
         try {
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale.US
@@ -219,6 +232,10 @@ class HazoraViewModel @JvmOverloads constructor(
 
     fun speak(text: String) {
         try {
+            if (tts == null) {
+                ensureTtsInitialized()
+                return
+            }
             if (isTtsReady) {
                 tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "HAZORA_TTS")
             }
@@ -428,12 +445,90 @@ class HazoraViewModel @JvmOverloads constructor(
         }
     }
 
+    // Photo Evidence for inspections & near-misses (local-first JPEG + SHA-256)
+    private val _lastPhotoEvidence = MutableStateFlow<com.example.hazora.data.PhotoEvidenceResult?>(null)
+    val lastPhotoEvidence: StateFlow<com.example.hazora.data.PhotoEvidenceResult?> = _lastPhotoEvidence.asStateFlow()
+
+    var onCloudInspectionSubmitted: ((SafetyAsset, InspectionStatus, String, String, com.example.hazora.data.PhotoEvidenceResult?) -> Unit)? = null
+
+    fun setPhotoEvidence(result: com.example.hazora.data.PhotoEvidenceResult?) {
+        _lastPhotoEvidence.value = result
+    }
+
+    fun addLocalAsset(
+        name: String,
+        subtype: String,
+        floorId: String,
+        location: String,
+        pressurePsi: Int,
+        expiryDate: String
+    ): SafetyAsset {
+        val newId = "ID_${(100..999).random()}"
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val payload = HazoraTagPayload.buildPayload(
+            category = TagCategory.ASSET,
+            subtype = subtype,
+            buildingId = "BLDG_1",
+            floorId = floorId,
+            targetId = newId,
+            status = InspectionStatus.PASS,
+            date = today
+        )
+        val asset = SafetyAsset(
+            id = newId,
+            tagPayload = payload,
+            name = name,
+            subtype = subtype,
+            locationDescription = location,
+            buildingId = "BLDG_1",
+            floorId = floorId,
+            status = InspectionStatus.PASS,
+            lastInspectionDate = today,
+            expiryDate = expiryDate,
+            daysUntilExpiry = 180,
+            allowedFireClasses = listOf("Class A/B/C per NFPA label"),
+            fatalHazards = listOf("Verify hazard rating before use"),
+            passSteps = listOf("Pull pin", "Aim at base", "Squeeze handle", "Sweep side to side"),
+            operationalInstructions = "Stationed at $location ($floorId).",
+            pressurePsi = pressurePsi,
+            hydrostaticDueDate = expiryDate
+        )
+        repository.addAsset(asset)
+        speak("$name added to inventory.")
+        return asset
+    }
+
+    fun removeLocalAsset(assetId: String) {
+        repository.removeAsset(assetId)
+    }
+
+    fun replaceAssetsFromCloud(cloudAssets: List<SafetyAsset>) {
+        repository.replaceAssets(cloudAssets)
+    }
+
     // Submit Proof-of-Presence Inspection Checklist
     fun submitInspection(checklist: InspectionChecklist) {
         val asset = activeAsset.value ?: return
         repository.submitInspection(asset.id, checklist)
-        // Refresh active asset with updated data
-        _activeAsset.value = repository.assets.value.find { it.id == asset.id }
+        val updated = repository.assets.value.find { it.id == asset.id }
+        _activeAsset.value = updated
+        if (updated != null) {
+            val passedCount = listOf(
+                checklist.isPressureGaugeGreen,
+                checklist.isSafetyPinIntact,
+                checklist.isNozzleClear,
+                checklist.isHydrostaticValid,
+                checklist.isClearAccess
+            ).count { it }
+            onCloudInspectionSubmitted?.invoke(
+                updated,
+                updated.status,
+                "$passedCount/5 checks passed",
+                checklist.notes,
+                _lastPhotoEvidence.value
+            )
+        }
+        _lastPhotoEvidence.value = null
         speak("Inspection successfully recorded. Proof of presence verified.")
     }
 

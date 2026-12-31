@@ -1,7 +1,6 @@
 package com.example.hazora.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,92 +17,108 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.hazora.viewmodel.HazoraTab
 import com.example.ui.theme.*
 
 @Composable
 fun HazoraDrawerContent(
+    orgName: String,
+    siteName: String,
+    userDisplayName: String,
+    userEmail: String,
+    userRoleLabel: String,
     isOnline: Boolean,
     overallScore: Int,
     pendingSyncCount: Int,
+    isArabic: Boolean,
+    isDarkMode: Boolean,
+    isDemoMode: Boolean,
     onSelectTab: (HazoraTab) -> Unit,
+    onOpenOrgManager: () -> Unit,
+    onOpenPlanTier: () -> Unit,
     onOpenComplianceReport: () -> Unit,
     onOpenSignaturePad: () -> Unit,
     onTriggerMaintenanceAlarm: () -> Unit,
     onOpenSponsorRoiBrief: () -> Unit,
     onOpenPrintLabel: () -> Unit,
+    onToggleLanguage: () -> Unit,
+    onToggleDarkMode: () -> Unit,
+    onToggleDemoMode: () -> Unit,
     onToggleNetworkMode: () -> Unit,
     onTestAudioVoice: () -> Unit,
     onResetScenarios: () -> Unit,
+    onSignOut: () -> Unit,
     onCloseDrawer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     ModalDrawerSheet(
         modifier = modifier
-            .widthIn(max = 330.dp)
+            .widthIn(max = 336.dp)
             .fillMaxHeight(),
-        drawerContainerColor = PureWhite,
-        drawerTonalElevation = 8.dp
+        drawerContainerColor = MaterialTheme.colorScheme.surface,
+        drawerTonalElevation = 6.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
         ) {
-            // Header: Industrial Safety Command Banner
+            // SaaS Workspace Header
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(CrimsonRed)
-                    .padding(horizontal = 20.dp, vertical = 24.dp)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .padding(horizontal = 20.dp, vertical = 22.dp)
             ) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(PureWhite),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Shield,
-                                contentDescription = "Safety Seal",
+                                contentDescription = "HAZORA",
                                 tint = CrimsonRed,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(26.dp)
                             )
                         }
-                        Column {
+                        Column(Modifier.weight(1f)) {
                             Text(
-                                text = "HAZORA HSE",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Black,
+                                text = orgName.ifBlank { "HAZORA Workspace" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
                                 color = PureWhite,
-                                letterSpacing = 1.sp
+                                maxLines = 1
                             )
                             Text(
-                                text = "Enterprise Command Center",
+                                text = "$siteName • $userRoleLabel",
                                 fontSize = 11.sp,
                                 color = PureWhite.copy(alpha = 0.85f),
-                                fontWeight = FontWeight.Medium
+                                maxLines = 1
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "$userDisplayName ($userEmail)",
+                        fontSize = 11.sp,
+                        color = PureWhite.copy(alpha = 0.8f),
+                        maxLines = 1
+                    )
 
-                    // Status Pill Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = if (isOnline) LightEmeraldGreen else LightBlazeOrange
@@ -120,7 +135,7 @@ fun HazoraDrawerContent(
                                         .background(if (isOnline) EmeraldGreen else BlazeOrange)
                                 )
                                 Text(
-                                    text = if (isOnline) "CLOUD SYNC" else "OFFLINE LOCAL",
+                                    text = if (isOnline) stringResource(R.string.sync_online) else "${stringResource(R.string.sync_offline)} ($pendingSyncCount)",
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isOnline) DarkEmeraldGreen else DarkBlazeOrange
@@ -133,9 +148,9 @@ fun HazoraDrawerContent(
                             color = PureWhite.copy(alpha = 0.2f)
                         ) {
                             Text(
-                                text = "FACILITY SCORE: $overallScore%",
+                                text = "SCORE: $overallScore%",
                                 fontSize = 9.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Bold,
                                 color = PureWhite,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
@@ -144,166 +159,157 @@ fun HazoraDrawerContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // Section 1: Official Civil Defense & Compliance
-            DrawerSectionHeader(title = "COMPLIANCE & GOVERNANCE")
+            // Section 1: SaaS Workspace & Teams
+            DrawerSectionHeader(title = stringResource(R.string.drawer_section_workspace))
+
+            DrawerMenuItem(
+                icon = Icons.Default.CorporateFare,
+                iconTint = MaterialTheme.colorScheme.primary,
+                title = stringResource(R.string.drawer_org_sites),
+                subtitle = "$orgName • $siteName",
+                testTag = "drawer_item_org_manager",
+                onClick = { onCloseDrawer(); onOpenOrgManager() }
+            )
+
+            DrawerMenuItem(
+                icon = Icons.Default.WorkspacePremium,
+                iconTint = MaterialTheme.colorScheme.secondary,
+                title = stringResource(R.string.drawer_plan_tier),
+                subtitle = "Seats, sites & billing entitlements",
+                badge = "PRO",
+                badgeColor = BlazeOrange,
+                testTag = "drawer_item_plan_tier",
+                onClick = { onCloseDrawer(); onOpenPlanTier() }
+            )
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+
+            // Section 2: Compliance & Hardware
+            DrawerSectionHeader(title = stringResource(R.string.drawer_section_compliance))
+
+            DrawerMenuItem(
+                icon = Icons.Default.Nfc,
+                iconTint = BlazeOrange,
+                title = stringResource(R.string.drawer_tag_studio),
+                subtitle = "NDEF anti-metal payloads & lock byte",
+                testTag = "drawer_item_tag_studio",
+                onClick = { onCloseDrawer(); onSelectTab(HazoraTab.PROVISIONING) }
+            )
+
+            DrawerMenuItem(
+                icon = Icons.Default.Print,
+                iconTint = MaterialTheme.colorScheme.onSurface,
+                title = "NFPA Equipment Label Station",
+                subtitle = "Print 2D QR badge + safety stamp",
+                testTag = "drawer_item_print_labels",
+                onClick = { onCloseDrawer(); onOpenPrintLabel() }
+            )
 
             DrawerMenuItem(
                 icon = Icons.Default.Verified,
-                iconTint = DarkEmeraldGreen,
-                title = "Civil Defense Audit Certificate",
-                subtitle = "Generate official signed PDF & QR stamp",
+                iconTint = EmeraldGreen,
+                title = stringResource(R.string.drawer_audit_pdf),
+                subtitle = "Signed A4 certificate & QR stamp",
                 badge = "$overallScore%",
                 testTag = "drawer_item_audit_pdf",
-                onClick = {
-                    onCloseDrawer()
-                    onOpenComplianceReport()
-                }
+                onClick = { onCloseDrawer(); onOpenComplianceReport() }
             )
 
             DrawerMenuItem(
                 icon = Icons.Default.Draw,
                 iconTint = CrimsonRed,
-                title = "Inspector Digital Signature",
-                subtitle = "Bézier vector pad for HSE attestation",
+                title = stringResource(R.string.drawer_signature),
+                subtitle = "Lead HSE inspector attestation",
                 testTag = "drawer_item_signature_pad",
-                onClick = {
-                    onCloseDrawer()
-                    onOpenSignaturePad()
-                }
+                onClick = { onCloseDrawer(); onOpenSignaturePad() }
             )
 
             DrawerMenuItem(
                 icon = Icons.Default.NotificationsActive,
                 iconTint = BlazeOrange,
-                title = "14-Day Maintenance Alarms",
-                subtitle = "Equipment hydrostatic & expiry schedules",
-                badge = "Alarm Active",
-                badgeColor = BlazeOrange,
+                title = stringResource(R.string.drawer_alarms),
+                subtitle = "Dispatch expiry & hydrostatic check",
                 testTag = "drawer_item_maintenance_alarms",
-                onClick = {
-                    onCloseDrawer()
-                    onTriggerMaintenanceAlarm()
-                }
+                onClick = { onCloseDrawer(); onTriggerMaintenanceAlarm() }
             )
 
             DrawerMenuItem(
                 icon = Icons.Default.MonetizationOn,
                 iconTint = WarningAmber,
-                title = "Corporate Sponsor ROI Pitch",
-                subtitle = "Commercial cost-saving & insurance brief",
+                title = stringResource(R.string.drawer_roi_brief),
+                subtitle = "Enterprise savings & insurance tier",
                 testTag = "drawer_item_sponsor_roi",
-                onClick = {
-                    onCloseDrawer()
-                    onOpenSponsorRoiBrief()
-                }
+                onClick = { onCloseDrawer(); onOpenSponsorRoiBrief() }
             )
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp, horizontal = 16.dp), color = NeutralGrayBorder)
+            HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
-            // Section 2: Hardware & Provisioning Tools
-            DrawerSectionHeader(title = "HARDWARE & DISPATCH")
+            // Section 3: Preferences & System
+            DrawerSectionHeader(title = stringResource(R.string.drawer_section_preferences))
 
-            DrawerMenuItem(
-                icon = Icons.Default.Print,
-                iconTint = DeepCharcoal,
-                title = "NFPA Equipment Label Station",
-                subtitle = "Print 2D QR badge + anti-metal NFC",
-                testTag = "drawer_item_print_labels",
-                onClick = {
-                    onCloseDrawer()
-                    onOpenPrintLabel()
-                }
+            DrawerSwitchItem(
+                icon = Icons.Default.Language,
+                title = stringResource(R.string.drawer_language),
+                checked = isArabic,
+                testTag = "drawer_toggle_language",
+                onToggle = onToggleLanguage
             )
 
-            DrawerMenuItem(
-                icon = Icons.Default.Nfc,
-                iconTint = BlazeOrange,
-                title = "Anti-Metal Tag Studio",
-                subtitle = "Program NDEF payloads & lock byte",
-                testTag = "drawer_item_tag_studio",
-                onClick = {
-                    onCloseDrawer()
-                    onSelectTab(HazoraTab.PROVISIONING)
-                }
+            DrawerSwitchItem(
+                icon = Icons.Default.DarkMode,
+                title = stringResource(R.string.drawer_dark_mode),
+                checked = isDarkMode,
+                testTag = "drawer_toggle_dark_mode",
+                onToggle = onToggleDarkMode
             )
 
-            DrawerMenuItem(
-                icon = Icons.Default.Map,
-                iconTint = InfoSky,
-                title = "Interactive Egress Map",
-                subtitle = "Pinch-zoom blueprint with risk heatmaps",
-                testTag = "drawer_item_egress_map",
-                onClick = {
-                    onCloseDrawer()
-                    onSelectTab(HazoraTab.ESCAPE_MAP)
-                }
-            )
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp, horizontal = 16.dp), color = NeutralGrayBorder)
-
-            // Section 3: System Controls & Simulation
-            DrawerSectionHeader(title = "SYSTEM & SIMULATION CONTROLS")
-
-            DrawerMenuItem(
-                icon = Icons.Default.VolumeUp,
-                iconTint = DeepCharcoal,
-                title = "Voice Warden TTS Alert",
-                subtitle = "Test audio emergency evacuation voice",
-                testTag = "drawer_item_voice_alert",
-                onClick = {
-                    onTestAudioVoice()
-                }
+            DrawerSwitchItem(
+                icon = Icons.Default.DeveloperMode,
+                title = stringResource(R.string.drawer_demo_mode),
+                checked = isDemoMode,
+                testTag = "drawer_toggle_demo_mode",
+                onToggle = onToggleDemoMode
             )
 
             DrawerMenuItem(
                 icon = if (isOnline) Icons.Default.CloudOff else Icons.Default.CloudDone,
-                iconTint = if (isOnline) DarkBlazeOrange else DarkEmeraldGreen,
-                title = if (isOnline) "Switch to Pure Offline" else "Switch to Cloud Sync",
-                subtitle = if (isOnline) "Zero cloud dependency emergency mode" else "Auto-sync to Civil Defense cloud ($pendingSyncCount pending)",
+                iconTint = if (isOnline) BlazeOrange else EmeraldGreen,
+                title = if (isOnline) "Switch to Pure Offline" else "Restore Cloud Sync",
+                subtitle = "Emergency offline queue control",
                 testTag = "drawer_item_toggle_network",
-                onClick = {
-                    onToggleNetworkMode()
-                }
+                onClick = onToggleNetworkMode
+            )
+
+            DrawerMenuItem(
+                icon = Icons.Default.VolumeUp,
+                iconTint = MaterialTheme.colorScheme.onSurface,
+                title = "Voice Warden TTS Check",
+                subtitle = "Test emergency audio guidance",
+                testTag = "drawer_item_voice_alert",
+                onClick = onTestAudioVoice
             )
 
             DrawerMenuItem(
                 icon = Icons.Default.RestartAlt,
-                iconTint = CrimsonRed,
-                title = "Reset Emergency Scenarios",
-                subtitle = "Clear blocked exits, SOS strobe & drill timer",
+                iconTint = WarningAmber,
+                title = "Reset Drill Scenarios",
+                subtitle = "Clear exits, SOS & stopwatch",
                 testTag = "drawer_item_reset_scenario",
-                onClick = {
-                    onResetScenarios()
-                }
+                onClick = onResetScenarios
             )
 
-            Spacer(modifier = Modifier.weight(1f, fill = false))
+            DrawerMenuItem(
+                icon = Icons.Default.Logout,
+                iconTint = CrimsonRed,
+                title = stringResource(R.string.drawer_sign_out),
+                subtitle = "Clear session & return to login",
+                testTag = "drawer_item_sign_out",
+                onClick = { onCloseDrawer(); onSignOut() }
+            )
 
-            // Footer
-            Surface(
-                color = CardTintWhite,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                shape = RoundedCornerShape(10.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, BorderStrokePeach)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = "HAZORA v3.2 Enterprise",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = DeepCharcoal
-                    )
-                    Text(
-                        text = "Encrypted Local Storage • NFPA 10 & 72 Certified",
-                        fontSize = 10.sp,
-                        color = MutedSlate
-                    )
-                }
-            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -312,12 +318,41 @@ fun HazoraDrawerContent(
 private fun DrawerSectionHeader(title: String) {
     Text(
         text = title,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.ExtraBold,
-        color = MutedSlate,
-        letterSpacing = 1.sp,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        letterSpacing = 0.8.sp,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
     )
+}
+
+@Composable
+private fun DrawerSwitchItem(
+    icon: ImageVector,
+    title: String,
+    checked: Boolean,
+    testTag: String,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(checked = checked, onCheckedChange = { onToggle() })
+    }
 }
 
 @Composable
@@ -341,36 +376,36 @@ private fun DrawerMenuItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 11.dp),
+                .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(34.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(iconTint.copy(alpha = 0.1f)),
+                    .background(iconTint.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    color = DeepCharcoal
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = subtitle,
-                    fontSize = 10.sp,
-                    color = MutedSlate,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
             }
@@ -378,13 +413,12 @@ private fun DrawerMenuItem(
             if (badge != null) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = badgeColor.copy(alpha = 0.12f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, badgeColor.copy(alpha = 0.4f))
+                    color = badgeColor.copy(alpha = 0.15f)
                 ) {
                     Text(
                         text = badge,
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         color = badgeColor,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
