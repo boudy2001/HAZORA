@@ -1,0 +1,6 @@
+{
+  "name": "HAZORA",
+  "description": "Offline-First Smart Emergency Preparedness & Safety System with Dual QR/NFC, Dynamic Egress & Roll-Call",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

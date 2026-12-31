@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer Shield Silhouette -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,22L30,32v20c0,16.5 10.2,32 24,36c13.8,-4 24,-19.5 24,-36V32L54,22z" />
+    <!-- Inner Flame / Emergency Cross In Blaze Orange -->
+    <path
+        android:fillColor="#FF6D00"
+        android:pathData="M54,34c-4.4,0 -8,3.6 -8,8c0,4.4 3.6,8 8,8s8,-3.6 8,-8c0,-4.4 -3.6,-8 -8,-8zm0,18c-7.3,0 -13.3,4.9 -15.1,11.5c4.4,5.8 9.8,9.8 15.1,10.5c5.3,-0.7 10.7,-4.7 15.1,-10.5C67.3,56.9 61.3,52 54,52z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M51,40h6v12h-6z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,43h12v6h-12z" />
+</vector>
